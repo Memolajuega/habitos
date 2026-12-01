@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fafaf9">
+<title>Hábitos</title>
+<style>
+  :root {
+    --bg: #fafaf9; --card: #ffffff; --text: #1c1917; --muted: #78716c;
+    --line: #e7e5e4; --accent: #1c1917; --ok: #16a34a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0c0a09; --card: #1c1917; --text: #fafaf9; --muted: #a8a29e;
+            --line: #292524; --accent: #fafaf9; }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg); color: var(--text);
+    padding: max(24px, env(safe-area-inset-top)) 20px 48px;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 480px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 20px; }
+  h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+  .date-nav { display: flex; align-items: center; gap: 6px; }
+  .date-nav button { background: none; border: 1px solid var(--line); color: var(--text);
+    width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-size: 15px; }
+  .date-label { font-size: 14px; color: var(--muted); min-width: 120px; text-align: center; cursor: pointer; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px 16px; }
+  .row { display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 0; border-bottom: 1px solid var(--line); gap: 12px; }
+  .row:last-child { border-bottom: none; }
+  .row label { font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+  .row label small { font-size: 12px; color: var(--muted); }
+  .row input {
+    width: 96px; font-size: 20px; font-weight: 500; text-align: right;
+    background: transparent; border: none; border-bottom: 1px solid var(--line);
+    color: var(--text); padding: 4px 2px; outline: none; font-variant-numeric: tabular-nums;
+  }
+  .row input:focus { border-bottom-color: var(--accent); }
+  .saved { font-size: 12px; color: var(--ok); text-align: right; height: 18px; margin-top: 8px; opacity: 0; transition: opacity .3s; }
+  .saved.show { opacity: 1; }
+  h2 { font-size: 13px; font-weight: 500; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.06em; margin: 28px 0 10px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stats.totals { grid-template-columns: 1fr; }
+  .stats.totals .stat { display: flex; justify-content: space-between; align-items: baseline; }
+  .stats.totals .stat .val { margin-top: 0; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .stat .name { font-size: 12px; color: var(--muted); }
+  .stat .val { font-size: 20px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .stat .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 28px; margin-top: 8px; }
+  .bars div { flex: 1; background: var(--accent); border-radius: 2px; opacity: .85; min-height: 2px; }
+  .bars div.zero { opacity: .15; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 4px; text-align: right; border-bottom: 1px solid var(--line); }
+  th { font-weight: 500; color: var(--muted); font-size: 12px; }
+  th:first-child, td:first-child { text-align: left; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--line); }
+  .empty { color: var(--muted); font-size: 14px; padding: 12px 0; }
+  .tools { display: flex; gap: 10px; margin-top: 28px; justify-content: center; }
+  .tools button { background: none; border: 1px solid var(--line); color: var(--muted);
+    font-size: 12px; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+  input[type=date] { position: absolute; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Hábitos</h1>
+    <div class="date-nav">
+      <button id="prev" aria-label="Día anterior">‹</button>
+      <span class="date-label" id="dateLabel"></span>
+      <button id="next" aria-label="Día siguiente">›</button>
+      <input type="date" id="datePicker">
+    </div>
+  </header>
+
+  <div class="card" id="form"></div>
+  <div class="saved" id="saved">Guardado ✓</div>
+
+  <h2>Últimos 7 días</h2>
+  <div class="stats" id="stats"></div>
+
+  <h2>Acumulado histórico</h2>
+  <div class="stats totals" id="totals"></div>
+
+  <h2>Historial</h2>
+  <div id="history"></div>
+
+  <div class="tools">
+    <button id="export">Exportar datos</button>
+    <button id="import">Importar datos</button>
+    <input type="file" id="importFile" accept="application/json" hidden>
+  </div>
+</main>
+
+<script>
+const HABITS = [
+  { key: 'hebreo',  name: 'Hebreo',  unit: 'min', hint: 'minutos de estudio', step: 1 },
+  { key: 'entreno', name: 'Entreno', unit: 'min', hint: 'minutos entrenados', step: 1 },
+  { key: 'lectura', name: 'Lectura', unit: 'min', hint: 'minutos leyendo libros', step: 1 },
+  { key: 'sueno',   name: 'Sueño',   unit: 'h',   hint: 'horas dormidas', step: 0.5 },
+];
+const STORE = 'habitos-v1';
+
+const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
+const save = (d) => { try { localStorage.setItem(STORE, JSON.stringify(d)); } catch {} };
+let data = load();
+
+const pad = n => String(n).padStart(2, '0');
+const toKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fromKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const todayKey = () => toKey(new Date());
+const addDays = (k, n) => { const d = fromKey(k); d.setDate(d.getDate() + n); return toKey(d); };
+const fmtLong = k => {
+  if (k === todayKey()) return 'Hoy';
+  if (k === addDays(todayKey(), -1)) return 'Ayer';
+  return fromKey(k).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' });
+};
+const fmtShort = k => fromKey(k).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+const fmtVal = (v, unit) => v == null || v === '' ? '–' : (unit === 'h' ? `${v}` : `${v}`);
+
+let current = todayKey();
+
+function renderForm() {
+  document.getElementById('dateLabel').textContent = fmtLong(current);
+  document.getElementById('next').disabled = current >= todayKey();
+  document.getElementById('next').style.opacity = current >= todayKey() ? .3 : 1;
+  const entry = data[current] || {};
+  const form = document.getElementById('form');
+  form.innerHTML = HABITS.map(h => `
+    <div class="row">
+      <label for="${h.key}">${h.name}<small>${h.hint}</small></label>
+      <input id="${h.key}" type="number" inputmode="decimal" min="0" step="${h.step}"
+             placeholder="0" value="${entry[h.key] ?? ''}">
+    </div>`).join('');
+  HABITS.forEach(h => {
+    document.getElementById(h.key).addEventListener('input', e => {
+      const v = e.target.value === '' ? null : Math.max(0, parseFloat(e.target.value));
+      data[current] = { ...(data[current] || {}), [h.key]: v };
+      if (Object.values(data[current]).every(x => x == null)) delete data[current];
+      save(data);
+      flashSaved();
+      renderStats(); renderTotals(); renderHistory();
+    });
+  });
+}
+
+let savedTimer;
+function flashSaved() {
+  const el = document.getElementById('saved');
+  el.classList.add('show');
+  clearTimeout(savedTimer);
+  savedTimer = setTimeout(() => el.classList.remove('show'), 1200);
+}
+
+function renderStats() {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(todayKey(), i - 6));
+  document.getElementById('stats').innerHTML = HABITS.map(h => {
+    const vals = days.map(d => (data[d] && data[d][h.key]) || 0);
+    const total = vals.reduce((a, b) => a + b, 0);
+    const logged = vals.filter(v => v > 0).length;
+    const max = Math.max(...vals, 1);
+    const main = h.unit === 'h'
+      ? `${logged ? (total / logged).toFixed(1) : '0'} h`
+      : `${total} min`;
+    const sub = h.unit === 'h' ? 'promedio por noche' : `${logged}/7 días · racha ${streak(h.key)}`;
+    const bars = vals.map(v => `<div class="${v ? '' : 'zero'}" style="height:${(v / max) * 100}%"></div>`).join('');
+    return `<div class="stat"><div class="name">${h.name}</div><div class="val">${main}</div>
+            <div class="sub">${sub}</div><div class="bars">${bars}</div></div>`;
+  }).join('');
+}
+
+function fmtMinutes(m) {
+  const h = Math.floor(m / 60), r = Math.round(m % 60);
+  return `${h} h ${r} min`;
+}
+
+function renderTotals() {
+  const keys = Object.keys(data).sort();
+  const since = keys.length ? `desde ${fromKey(keys[0]).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}` : 'sin datos';
+  document.getElementById('totals').innerHTML = HABITS.filter(h => h.unit === 'min').map(h => {
+    const vals = keys.map(k => data[k][h.key]).filter(v => v > 0);
+    const total = vals.reduce((a, b) => a + b, 0);
+    const main = fmtMinutes(total);
+    const sub = `${vals.length} días · ${since}`;
+    return `<div class="stat"><div><div class="name">${h.name}</div><div class="sub">${sub}</div></div><div class="val">${main}</div></div>`;
+  }).join('');
+}
+
+function streak(key) {
+  let k = todayKey(), n = 0;
+  if (!(data[k] && data[k][key] > 0)) k = addDays(k, -1); // hoy todavía no cuenta en contra
+  while (data[k] && data[k][key] > 0) { n++; k = addDays(k, -1); }
+  return n;
+}
+
+function renderHistory() {
+  const keys = Object.keys(data).sort().reverse().slice(0, 30);
+  const el = document.getElementById('history');
+  if (!keys.length) { el.innerHTML = '<p class="empty">Todavía no cargaste ningún día.</p>'; return; }
+  el.innerHTML = `<table><thead><tr><th>Día</th>${HABITS.map(h => `<th>${h.name}</th>`).join('')}</tr></thead>
+    <tbody>${keys.map(k => `<tr data-k="${k}"><td>${fmtShort(k)}</td>${HABITS.map(h =>
+      `<td>${fmtVal(data[k][h.key], h.unit)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  el.querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', () => {
+    current = tr.dataset.k; renderForm(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  }));
+}
+
+document.getElementById('prev').onclick = () => { current = addDays(current, -1); renderForm(); };
+document.getElementById('next').onclick = () => { if (current < todayKey()) { current = addDays(current, 1); renderForm(); } };
+const picker = document.getElementById('datePicker');
+document.getElementById('dateLabel').onclick = () => {
+  picker.max = todayKey(); picker.value = current;
+  picker.showPicker ? picker.showPicker() : picker.click();
+};
+picker.onchange = () => { if (picker.value) { current = picker.value; renderForm(); } };
+
+document.getElementById('export').onclick = () => {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `habitos-${todayKey()}.json`;
+  a.click();
+};
+document.getElementById('import').onclick = () => document.getElementById('importFile').click();
+document.getElementById('importFile').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const incoming = JSON.parse(await file.text());
+    for (const [k, v] of Object.entries(incoming)) data[k] = { ...(data[k] || {}), ...v };
+    save(data); renderForm(); renderStats(); renderTotals(); renderHistory(); flashSaved();
+  } catch { document.getElementById('saved').textContent = 'Archivo inválido'; flashSaved(); }
+  e.target.value = '';
+};
+
+renderForm(); renderStats(); renderTotals(); renderHistory();
+</script>
+</body>
+</html>
